@@ -190,7 +190,7 @@ details summary::-webkit-details-marker{display:none}
 <script>
 "use strict";
 /* Ascend v4 — données dans localStorage (clé ascend.v1) */
-const KEY='ascend.v1';const APPV=29;
+const KEY='ascend.v1';const APPV=30;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
@@ -489,10 +489,25 @@ function load(){try{const raw=localStorage.getItem(KEY);const s=JSON.parse(raw);
   return s}}catch(e){}return blank()}
 initMachines();
 let S=load();
+const GH={get tok(){try{return localStorage.getItem('ascend.gh.tok')||''}catch(e){return''}},get id(){try{return localStorage.getItem('ascend.gh.id')||''}catch(e){return''}},
+ set(k,v){try{v?localStorage.setItem('ascend.gh.'+k,v):localStorage.removeItem('ascend.gh.'+k)}catch(e){}},last:0,busy:false,dirty:false,err:''};
+const GH_FILE='ascend-sauvegarde.json',GH_DESC='Ascend : sauvegarde automatique';
+async function ghApi(path,opt={}){const r=await fetch('https://api.github.com'+path,{...opt,headers:{Authorization:'Bearer '+GH.tok,Accept:'application/vnd.github+json',...(opt.body?{'Content-Type':'application/json'}:{})}});
+  if(!r.ok){const e=new Error(r.status===401?'clé GitHub refusée':r.status===404?'sauvegarde introuvable':'GitHub '+r.status);e.status=r.status;throw e}return r.json()}
+async function ghPush(force){if(!GH.tok||GH.busy)return;if(!force&&Date.now()-GH.last<120000){GH.dirty=true;return}GH.busy=true;
+  try{const body=JSON.stringify({description:GH_DESC,files:{[GH_FILE]:{content:JSON.stringify(S)}}});
+   if(GH.id){try{await ghApi('/gists/'+GH.id,{method:'PATCH',body})}catch(e){if(e.status!==404)throw e;GH.set('id','')}}
+   if(!GH.id){const g=await ghApi('/gists',{method:'POST',body:JSON.stringify({description:GH_DESC,public:false,files:{[GH_FILE]:{content:JSON.stringify(S)}}})});GH.set('id',g.id)}
+   GH.last=Date.now();GH.dirty=false;GH.err='';S.cloudAt=new Date().toISOString();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+  catch(e){GH.err=e.message||'erreur'}finally{GH.busy=false}}
+async function ghFind(){const L=await ghApi('/gists?per_page=100');const g=L.find(x=>x.files&&x.files[GH_FILE]);return g?g.id:''}
+async function ghPull(){const id=GH.id||await ghFind();if(!id)throw new Error('aucune sauvegarde en ligne trouvée');GH.set('id',id);const g=await ghApi('/gists/'+id);const f=g.files[GH_FILE];
+  let txt=f.content;if(f.truncated){const r=await fetch(f.raw_url);txt=await r.text()}return JSON.parse(txt)}
+setInterval(()=>{if(GH.dirty)ghPush(true)},60000);
 (function(){try{const t=today();if(S.profile&&S.autoBakDay!==t){S.autoBakDay=t;localStorage.setItem('ascend.bak.auto',JSON.stringify(S))}}catch(e){}})();
 let saveT,dirty=false;function saveNow(){clearTimeout(saveT);if(!dirty)return;dirty=false;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Stockage plein : supprime des photos de la banque')}}
-function save(){dirty=true;clearTimeout(saveT);saveT=setTimeout(saveNow,150)}
-addEventListener('pagehide',saveNow);addEventListener('beforeunload',saveNow);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveNow()});
+function save(){dirty=true;clearTimeout(saveT);saveT=setTimeout(saveNow,150);if(typeof GH!=='undefined'&&GH.tok)GH.dirty=true}
+addEventListener('pagehide',()=>{saveNow();if(typeof GH!=='undefined'&&GH.dirty)ghPush(true)});addEventListener('beforeunload',saveNow);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){saveNow();if(typeof GH!=='undefined'&&GH.dirty)ghPush(true)}});
 const UI={tab:'home',day:today(),sheet:null,statEx:null,histOpen:{},cal:today().slice(0,7),calSel:null,ap:'hab',bankCat:'all',bankWish:false};
 
 /* ---------- Objectifs ---------- */
@@ -549,11 +564,11 @@ function microDaysOld(n=7){const out=[];for(let i=0;i<n;i++){const k=addDays(tod
   const avg=MIC.map((_,j)=>out.length?out.reduce((a,d)=>a+d.tot[j],0)/out.length:0);const cov=out.length?out.reduce((a,d)=>a+d.cov,0)/out.length:0;return{days:out.length,avg,cov}}
 function recovery(){const k=today(),y=addDays(k,-1);
   const sl=trackVal(k,'sleep')||null,g=trackGoal('sleep');const sl7=[];for(let i=0;i<7;i++){const v=trackVal(addDays(k,-i),'sleep');if(v)sl7.push(v)}
-  const slAvg=sl7.length?sl7.reduce((a,b)=>a+b,0)/sl7.length:null;const sleepS=sl!=null?Math.min(1,sl/g):slAvg!=null?Math.min(1,slAvg/g)*.8:null;
+  const slAvg=sl7.length?sl7.reduce((a,b)=>a+b,0)/sl7.length:null;const sleepS=sl!=null?Math.min(1,sl/g)*(slAvg!=null?.6:1)+(slAvg!=null?Math.min(1,slAvg/g)*.4:0):slAvg!=null?Math.min(1,slAvg/g)*.8:null;
   const setsOn=d=>workoutsOn(d).filter(w=>w.type!=='cardio').reduce((a,w)=>a+w.ex.reduce((b,e)=>b+e.sets.filter(z=>+z.reps).length,0),0);
   const load48=setsOn(k)+setsOn(y);const tdays=[];for(let i=2;i<30;i++){const v=setsOn(addDays(k,-i));if(v)tdays.push(v)}const typ=tdays.length?tdays.reduce((a,b)=>a+b,0)/tdays.length:20;
   const ratio=load48/Math.max(typ,1);const loadS=ratio<=1?1:Math.max(0,1-(ratio-1)*.7);
-  const ref=dayMeals(y).length?y:k;const t=dayTotals(ref),tg=T();const nutS=dayMeals(ref).length?Math.min(1,t.p/tg.prot)*.6+Math.max(0,1-Math.abs(t.kcal-tg.kcal)/tg.kcal/.35)*.4:null;
+  const ref=y;const t=dayTotals(ref),tg=T();const nutS=dayMeals(ref).length?Math.min(1,t.p/tg.prot)*.6+Math.max(0,1-Math.abs(t.kcal-tg.kcal)/tg.kcal/.35)*.4:null;
   const md=microDays(7);const micS=md.days?MIC.filter(m=>!m[4]).reduce((a,m,j)=>a+Math.min(1,md.avg[MIC.indexOf(m)]/m[3]),0)/MIC.filter(m=>!m[4]).length:null;
   const alc=Math.max(dayAlc(y),dayAlc(k));const alcS=alc>=1?Math.max(0,1-(alc-.5)/4):null;
   const parts=[['Sommeil',sleepS,.4],['Charge',loadS,.25],['Nutrition',nutS,.2],['Micros (7 j)',micS,.15],['Alcool',alcS,.2]];
@@ -568,7 +583,7 @@ function gauge(k){const t=dayTotals(k),tg=T(),food=t.n>0;
    {id:'train',ic:'dumbbell',name:rest&&!wk?'Repos':'Entraînement',v:tr,txt:wk?'fait':rest?'repos':'à faire',tab:'train'},
    {id:'sleep',ic:'moon',name:'Sommeil',v:Math.min(1,sl/trackGoal('sleep')),txt:(sl?fmtSleep(sl):'—')+' / '+fmtSleep(trackGoal('sleep')),track:'sleep'},
    {id:'steps',ic:'footprints',name:'Pas',v:Math.min(1,st/trackGoal('steps')),txt:fmtK(st)+' / '+fmtK(trackGoal('steps')),track:'steps'},
-   {id:'hab',ic:'sparkles',name:'Habitudes',v:hab,txt:habitCount(k)+' / '+S.habits.length,tab:'appeal'}];
+   ...(S.settings.habitsOn?[{id:'hab',ic:'sparkles',name:'Habitudes',v:hab,txt:habitCount(k)+' / '+S.habits.length,tab:'appeal'}]:[])];
   return{pct:Math.round(parts.reduce((a,p)=>a+p.v,0)/parts.length*100),parts}}
 function streak(){let n=0,k=today();if(gauge(k).pct<70)k=addDays(k,-1);while(gauge(k).pct>=70&&n<999){n++;k=addDays(k,-1)}return n}
 
@@ -622,7 +637,7 @@ function mutate(fn){const k=today(),before=gauge(k).pct;fn();save();render();con
 
 /* ---------- Icônes ---------- */
 const IC={recup:ic('heart-pulse',22),home:ic('house',22),food:ic('utensils',22),train:ic('dumbbell',22),appeal:ic('sparkles',22),stats:ic('chart-column',22)};
-function renderNav(){$('#nav').innerHTML=[['home','Accueil'],['food','Nutrition'],['train','Training'],['recup','Récup'],['appeal','Appeal'],['stats','Stats']].map(([k,l])=>`<button data-a="tab" data-v="${k}" class="${UI.tab===k?'on':''}">${IC[k]}${l}</button>`).join('')}
+function renderNav(){$('#nav').innerHTML=[['home','Accueil'],['food','Nutrition'],['train','Training'],['recup','Récup'],['stats','Stats']].map(([k,l])=>`<button data-a="tab" data-v="${k}" class="${UI.tab===k?'on':''}">${IC[k]}${l}</button>`).join('')}
 
 /* ---------- Rendu ---------- */
 function render(){
@@ -655,7 +670,7 @@ function home(){const k=today(),g=gauge(k),st=streak();
   <div><div style="font-weight:700;font-size:19px">${msg}</div><div style="opacity:.8;font-size:13px;margin-top:4px">${st} jour${st>1?'s':''} d'affilée à 70 % ou plus</div></div></div>
   <div style="margin-top:12px">${g.parts.map(p=>`<div class="gpart" ${p.track?`data-a="trackOpen" data-v="${p.track}"`:`data-a="tab" data-v="${p.tab}"`}><span style="width:22px;display:grid;opacity:.9">${ic(p.ic,18)}</span><span style="width:96px;font-weight:600">${p.name}</span><div class="b"><i style="width:${Math.max(p.v*100,p.v>0?4:0)}%;background:${prog(p.v)}"></i></div><span style="width:80px;text-align:right;font-size:12.5px;opacity:.9;white-space:nowrap">${p.txt}</span></div>`).join('')}</div>
  </div>
- ${(S.workouts.length+Object.keys(S.meals).length>5)&&(!S.lastExport||daysBetween(S.lastExport,today())>=7)?`<div class="win row between" style="padding:14px 16px;border-color:rgba(255,181,71,.3)"><div><b class="small">Sauvegarde conseillée</b><div class="xs muted">${S.lastExport?'Dernier export il y a '+daysBetween(S.lastExport,today())+' j':'Tu n’as jamais exporté tes données'}</div></div><button class="btn-s btn-p" data-a="export">Exporter</button></div>`:''}
+ ${(S.workouts.length+Object.keys(S.meals).length>5)&&!GH.tok&&(!S.lastExport||daysBetween(S.lastExport,today())>=7)?`<div class="win row between" style="padding:14px 16px;border-color:rgba(255,181,71,.3)"><div><b class="small">Protège tes données</b><div class="xs muted">Active la sauvegarde en ligne automatique (2 min)</div></div><button class="btn-s btn-p" data-a="goBackup">Activer</button></div>`:''}
  ${burnCard()}
  ${foodActions()}
  <button class="big-btn full" style="background:var(--card2);margin-top:10px" data-a="tab" data-v="train"><span class="ic" style="background:rgba(61,123,255,.18);color:var(--blue2)">${ic('dumbbell',22)}</span><span>${S.active?'Reprendre ma séance':'Séance du jour'}<small>${S.active?esc(S.active.name):'Choisis ce que tu fais aujourd’hui'}</small></span><span style="margin-left:auto;color:var(--dim)">${ic('chevron-right',20)}</span></button>
@@ -705,12 +720,13 @@ function ring(v,g){const p=Math.min(1,v/g),R=50,C=2*Math.PI*R,left=g-v;
 function food(){const k=UI.day,t=dayTotals(k),tg=T(),ms=dayMeals(k);
   return`<div class="row between" style="margin:8px 0 0"><button class="btn-s" data-a="dayNav" data-v="-1">${ic('chevron-left',18)}</button><b style="font-size:16px">${k===today()?'Aujourd’hui':fdate(k)}</b><button class="btn-s" data-a="dayNav" data-v="1" ${k>=today()?'disabled':''}>${ic('chevron-right',18)}</button></div>
  <div class="win"><div class="row" style="gap:14px">${ring(t.kcal,tg.kcal)}<div style="flex:1">${macroBars(t,tg,true)}</div></div>
-  <button class="full btn-s row" style="margin-top:10px;justify-content:center" data-a="sheet" data-v="targets">${ic('target',16)} Objectifs : ${tg.kcal} kcal · ${tg.prot} g prot.${tg.dayType?' · jour '+tg.dayType:''}</button></div>
+  <button class="full btn-s row" style="margin-top:10px;justify-content:center" data-a="sheet" data-v="targets">${ic('target',16)} Objectifs : ${tg.kcal} kcal · ${tg.prot} g prot.${tg.dayType?' · jour '+tg.dayType:''}</button>${k===today()?adaptCard():''}</div>
  ${foodActions()}
 ${suppCard(k)}
  ${alcCard(k)}
  ${ms.length?qualityCard(k):''}
  <div class="win"><div class="win-h"><h2>Journal</h2><span class="small muted">${ms.length} élément${ms.length>1?'s':''} · ${r0(t.kcal)} kcal</span></div>
+  ${dayMeals(addDays(k,-1)).some(m=>!m.supp&&!m.alc)?`<button class="btn-s full row" style="justify-content:center;gap:6px;margin-bottom:8px" data-a="sheet" data-v="redo">${ic('copy',15)} Reprendre un repas d’hier</button>`:''}
   ${ms.length?[...ms].reverse().map(m=>`<div class="item"><div class="n"><div class="t">${esc(m.name)}</div><div class="xs muted">${m.g?r0(m.g)+' g · ':''}P ${r1(m.p)} · G ${r1(m.c)} · L ${r1(m.f)}</div></div><div class="row"><b class="small">${r0(m.kcal)}</b><button class="btn-g btn-s" data-a="delMeal" data-v="${m.id}">${ic('x',16)}</button></div></div>`).join(''):'<div class="hint">Rien pour l’instant. Ajoute, photographie ou scanne ce que tu manges.</div>'}</div>`}
 
 /* --- Training --- */
@@ -783,12 +799,9 @@ function recup(){const r=recovery(),k=today(),R=52,C=2*Math.PI*R,sc=r.score;
   ${md.days?`${miRows.map(x=>`<div style="margin:9px 0"><div class="row between small"><span>${x.m[1]}${x.m[4]?' <span class="xs muted">(max)</span>':''}</span><span><b style="color:${prog(x.p)}">${x.v<10?r1(x.v):fmtNum(x.v)}</b><span class="muted"> / ${x.m[3]} ${x.m[2]}</span></span></div><div class="bar"><i style="width:${Math.min(100,x.v/x.m[3]*100)}%;background:${prog(x.p)}"></i></div></div>`).join('')}
    ${extrasBlock(today())?`<div style="margin-top:8px">${extrasBlock(today())}</div>`:''}<div class="hint" style="margin-top:6px">Moyenne par jour sur tes ${md.days} dernières journées complètes (7 jours max). Une journée compte quand tu as noté au moins 70 % de tes calories, pour qu’un jour à moitié rempli ne fausse pas le résultat${md.skip?` (${md.skip} journée${md.skip>1?'s':''} incomplète${md.skip>1?'s':''} ignorée${md.skip>1?'s':''}, dont aujourd’hui si tu n’as pas fini de manger)`:''}. Repères ANSES pour un homme adulte. ${Math.round(md.cov*100)} % de tes calories sont reconnues précisément, le reste est estimé.</div>`:`<div class="hint">${md.skip?'Pas encore de journée complète cette semaine (au moins 70 % de tes calories notées). ':''}Enregistre tes repas dans Nutrition (recherche, photo ou scan) : la qualité de ton alimentation se calcule toute seule ici.</div>`}</div>
  ${low.length?`<div class="win"><div class="win-h"><h2>Mes recommandations</h2></div>${low.map(x=>`<div style="margin-bottom:12px"><div class="small" style="font-weight:700;color:${prog(x.p)}">${x.m[4]?'Trop de '+x.m[1].toLowerCase():x.m[1]+' : '+Math.round(x.v/x.m[3]*100)+' % du repère'}</div>
-   <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px">${MIC_FOODS[x.m[0]].map(f=>`<button class="btn-s" style="padding:6px 10px;font-size:13px" data-a="shopAdd" data-v="${esc(f)}">${sh.some(z=>z.t===f)?ic('check',13,'vertical-align:-2px;margin-right:3px'):'+ '}${esc(f)}</button>`).join('')}</div></div>`).join('')}
+   <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px">${MIC_FOODS[x.m[0]].map(f=>`<button class="btn-s" style="padding:6px 10px;font-size:13px" tabindex="-1" style="pointer-events:none">${esc(f)}</button>`).join('')}</div></div>`).join('')}
    ${low.some(x=>x.m[0]==='vd')?'<div class="hint">En hiver, la vitamine D est difficile à couvrir avec l’alimentation seule : demande à ton médecin si une supplémentation est utile pour toi.</div>':''}</div>`:''}
- <div class="win"><div class="win-h"><h2 class="row" style="gap:8px">${ic('shopping-cart',18)} Liste de courses</h2>${sh.length?`<button class="btn-g btn-s" data-a="shopCopy">${ic('copy',15)}</button>`:''}</div>
-  ${sh.length?sh.map((z,i)=>`<div class="quest ${z.done?'done':''}" data-a="shopTog" data-v="${i}"><div class="chk" style="width:28px;height:28px">${z.done?ic('check',14):''}</div><div class="qn" style="flex:1;font-weight:600">${esc(z.t)}</div><button class="btn-g btn-s" data-a="shopRm" data-v="${i}">${ic('x',15)}</button></div>`).join(''):'<div class="hint">Touche une recommandation pour l’ajouter ici.</div>'}
-  <div class="row" style="margin-top:10px"><input id="shopN" placeholder="Ajouter un article"><button class="btn-p btn-s" data-a="shopNew">+</button></div>
-  ${sh.some(z=>z.done)?'<button class="btn-g full" style="margin-top:6px" data-a="shopClear">Retirer les articles cochés</button>':''}</div>`}
+ `}
 
 /* --- Appeal --- */
 function weekKey(k){const d=parseD(k);d.setDate(d.getDate()-(d.getDay()+6)%7);return dkey(d)}
@@ -917,6 +930,13 @@ function prof(){const p=S.profile,tg=T();return`<div class="win"><h2 style="marg
  <div class="win"><div class="win-h"><h2>Synchro Santé (iPhone)</h2><span class="pill">${window.ASCEND_NATIVE?'app iPhone':S.settings.gist?'raccourci':'inactive'}</span></div><div class="hint" style="margin-bottom:10px">Pas et calories brûlées récupérés automatiquement depuis l’app Santé.</div>
   <div class="ptile" style="flex-direction:column;align-items:flex-start;gap:2px;margin-bottom:10px"><span class="xs muted">Dernière réception du raccourci</span><b class="small">${S.lastRecv?esc(S.lastRecv.txt):'aucune pour l’instant'}</b>${S.lastRecv?`<span class="xs muted">${esc(S.lastRecv.at)}</span>`:''}</div><button class="full" data-a="healthGuide">Configurer</button></div>
  <div class="win"><h2 style="margin-bottom:10px">Réglages</h2><label>Repos entre séries (s)</label><input data-in="set" data-k="rest" type="number" value="${S.settings.rest}"></div>
+ <div class="win"><div class="win-h"><h2>Sauvegarde en ligne</h2><span class="pill" style="${GH.tok&&!GH.err?'color:var(--ok)':''}">${GH.tok?(GH.err?'erreur':'active'):'inactive'}</span></div>
+  ${GH.tok?`<div class="hint" style="margin-bottom:10px">Tes données sont copiées automatiquement dans un espace privé de ton compte GitHub (un gist secret)${S.cloudAt?'. Dernière copie : '+new Date(S.cloudAt).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):''}.${GH.err?' <span class="bad">Problème : '+esc(GH.err)+'</span>':''}</div>
+   <div class="grid2"><button data-a="ghNow">Sauvegarder maintenant</button><button data-a="ghRestore">Restaurer</button></div><button class="btn-g full" style="margin-top:6px" data-a="ghOff">Désactiver</button>`
+  :`<div class="hint" style="margin-bottom:10px">Protège tes données si Safari les efface ou si tu changes de téléphone. À configurer une seule fois :</div>
+   <div class="xs" style="line-height:1.6;margin-bottom:10px">1. Ouvre le lien ci-dessous (connecté à GitHub).<br>2. En bas, touche <b>Generate token</b>.<br>3. Copie la clé qui commence par <b>ghp_</b> et colle-la ici.</div>
+   <a class="btn-s full" style="display:block;text-align:center;margin-bottom:8px" href="https://github.com/settings/tokens/new?scopes=gist&description=Ascend%20sauvegarde" target="_blank">Créer ma clé GitHub</a>
+   <div class="row"><input id="ghTok" placeholder="ghp_…" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn-p btn-s" data-a="ghOn">OK</button></div>`}</div>
  <div class="win"><h2 style="margin-bottom:6px">Sauvegarde</h2><div class="hint" style="margin-bottom:10px">Tes données restent dans ce navigateur, même quand l’appli est mise à jour. Une copie de secours est aussi faite chaque jour et avant chaque mise à jour.${S.lastExport?' Dernier export : '+fdate(S.lastExport)+'.':''}</div>
   <div class="grid2"><button data-a="export">Exporter</button><button data-a="importJson">Importer</button></div>
   ${(()=>{let t=[];try{for(const k of['ascend.bak.auto','ascend.bak.avant-mise-a-jour'])if(localStorage.getItem(k))t.push(k)}catch(e){}return t.map(k=>`<button class="btn-g full" style="margin-top:6px" data-a="restoreBak" data-v="${k}">Restaurer la copie ${k.endsWith('auto')?'automatique du jour':'d’avant la mise à jour'}</button>`).join('')})()}<button class="btn-d full" style="margin-top:10px" data-a="reset">Tout effacer</button></div>
@@ -946,6 +966,12 @@ function renderSheet(){const s=UI.sheet;if(!s){$('#sheetBox').innerHTML='';retur
   else if(ty==='newEx')h=newExSheet(s,H);
   else if(ty==='track')h=trackSheet(s,H);
   else if(ty==='alc')h=alcSheet(s,H);
+  else if(ty==='redo'){const y=addDays(UI.day,-1);const L=dayMeals(y).filter(m=>!m.supp&&!m.alc);s.on=s.on||{};
+   h=H('Reprendre d’hier')+`<div class="hint" style="margin-bottom:10px">Coche ce que tu as remangé aujourd’hui.</div>`+L.map(m=>`<div class="item" data-a="redoTog" data-v="${m.id}" style="cursor:pointer;gap:8px"><div class="chk" style="width:28px;height:28px;${s.on[m.id]?'background:rgba(47,214,154,.16);color:var(--ok)':''}">${s.on[m.id]?ic('check',14):''}</div><div class="n"><div class="t">${esc(m.name)}</div><div class="xs muted">${m.g?r0(m.g)+' g · ':''}${r0(m.kcal)} kcal · P ${r1(m.p)}</div></div></div>`).join('')+
+   `<button class="btn-p full" style="margin-top:12px" data-a="redoAdd">Ajouter${Object.values(s.on).filter(Boolean).length?' ('+Object.values(s.on).filter(Boolean).length+')':''}</button>`}
+  else if(ty==='clSetup')h=H('Projet Claude « Ascend »')+`<div class="hint" style="margin-bottom:12px">À faire une seule fois, depuis l’app Claude ou claude.ai.</div>
+   ${[['Copie les instructions','<button class="btn-p full" style="margin-top:6px" data-a="clCopyRules">Copier les instructions</button>'],['Crée un projet','Dans Claude : Projets, puis Nouveau projet. Nomme-le « Ascend ».'],['Colle les instructions','Dans le projet : Instructions du projet, colle, enregistre.'],['C’est tout','À chaque repas : ouvre le projet, envoie la photo, touche le lien de la réponse.']].map(([t,d],i)=>`<div class="item" style="align-items:flex-start"><div class="lvl" style="background:var(--blue);min-width:26px;text-align:center">${i+1}</div><div class="n"><div class="t">${t}</div><div class="xs muted">${d}</div></div></div>`).join('')}
+   <button class="btn-p full" style="margin-top:12px" data-a="clSetupDone">J’ai créé le projet</button>`;
   else if(ty==='suppEdit')h=suppEditSheet(s,H);
   else if(ty==='supps'){const L=supps();const bank=S.bank.filter(b=>b.cat==='comp'&&!b.wish&&!L.some(x=>norm(x.name)===norm(b.name)));const e=s.e||{name:'',dose:'1 dose',kcal:0,p:0};
    h=H('Mes compléments')+`<div class="xs muted" style="margin:-2px 0 10px">Version de l’app : v${APPV}</div>`+`<div class="grid2" style="margin-bottom:12px"><button class="btn-p row" style="justify-content:center;gap:8px" data-a="suppScan">${ic('scan-barcode',18)} Scanner</button><button class="btn-s" data-a="suppManual">Créer à la main</button></div>`+(L.length?L.map(x=>`<div class="item" data-a="suppEdit" data-v="${x.id}" style="cursor:pointer"><div class="n"><div class="t">${esc(x.name)} <span class="xs muted">${esc(x.dose)}</span></div><div class="xs muted">${r0(x.kcal)} kcal · P ${r1(x.p)} g${x.mi&&x.mi.some(v=>v)?' · '+MIC.map((m,j)=>x.mi[j]?m[1].replace('Vitamine','Vit.')+' '+x.mi[j]+' '+m[2]:'').filter(Boolean).slice(0,3).join(', '):''}${suppExtras(x)?' · '+esc(suppExtras(x)):''}</div></div><span style="color:var(--dim)">${ic('chevron-right',18)}</span></div>`).join(''):'')+
@@ -982,7 +1008,15 @@ function addSheet(s,H){let b='';
        <input type="number" inputmode="decimal" data-in="clg" data-v="${i}" value="${r0(g)}" style="width:72px;text-align:right"><span class="xs muted">g</span></div>`}).join('')+
       `<div class="win" style="background:var(--card2);margin:12px 0 0;padding:12px"><div class="row between"><b>Total</b><b id="clTot">${r0(tot.k)} kcal</b></div><div class="xs muted" id="clTot2">P ${r1(tot.p)} g · G ${r1(tot.c)} g · L ${r1(tot.f)} g · Fibres ${r1(tot.fib)} g</div></div>
       <button class="btn-p full" style="margin-top:12px" data-a="clAdd">Ajouter au journal</button><button class="btn-g full" style="margin-top:6px" data-a="clReset">Recommencer</button>`}
-    return H('Analyser avec Claude')+`<div class="hint" style="margin-bottom:12px">Le plus précis pour un plat sans étiquette. Utilise ton app Claude, sans clé API.</div>
+    if(S.settings.claudeProject)return H('Analyser avec Claude')+`<div class="hint" style="margin-bottom:12px">Dans ton projet Claude « Ascend », envoie la photo ou décris ton plat. Touche ensuite le lien dans sa réponse : le repas arrive ici, prêt à valider.</div>
+     <button class="btn-p full row" style="justify-content:center;gap:8px" data-a="clOpen">${ic('sparkles',18)} Ouvrir Claude</button>
+     <button class="btn-s full row" style="justify-content:center;gap:8px;margin-top:8px" data-a="clPaste">${ic('clipboard',18)} J’ai copié la réponse : coller</button>
+     <details style="margin-top:12px"><summary class="xs muted" style="cursor:pointer">Coller à la main</summary><textarea id="clTxt" rows="4" style="width:100%;margin-top:8px" placeholder="Colle la réponse de Claude ici"></textarea><button class="btn-s full" style="margin-top:6px" data-a="clParse">Lire la réponse</button></details>
+     ${s.err?`<div class="bad small" style="margin-top:10px">${esc(s.err)}</div>`:''}
+     <button class="btn-g full" style="margin-top:12px" data-a="clSetup">Revoir la configuration du projet</button>
+     <button class="btn-g full" data-a="clLocal">Analyse rapide sur le téléphone (moins précise)</button>`;
+    return H('Analyser avec Claude')+`<div class="win" style="background:rgba(61,123,255,.12);border-color:rgba(61,123,255,.35);margin:0 0 12px;padding:12px"><b class="small">Recommandé : configure un projet Claude une seule fois</b><div class="xs muted" style="margin:2px 0 8px">Ensuite, tu envoies juste ta photo dans le projet et tu touches le lien de la réponse. Plus de copier-coller.</div><button class="btn-p full" data-a="clSetup">Configurer (2 min)</button></div>
+     <div class="hint" style="margin-bottom:12px">Ou sans projet, à chaque fois :</div>
      <div class="item"><div class="lvl" style="background:var(--blue);min-width:26px;text-align:center">1</div><div class="n"><div class="t">Copier la demande et ouvrir Claude</div><div class="xs muted">La demande est copiée : colle-la dans Claude.</div></div></div>
      <button class="btn-p full row" style="justify-content:center;gap:8px;margin:4px 0 12px" data-a="clGo">${ic('sparkles',18)} Copier et ouvrir Claude</button>
      <div class="item"><div class="lvl" style="background:var(--blue);min-width:26px;text-align:center">2</div><div class="n"><div class="t">Ajoute ta photo dans Claude et envoie</div><div class="xs muted">Pas de photo ? Décris le plat à la place (« barquette de lasagnes Picard »).</div></div></div>
@@ -1085,6 +1119,19 @@ function pickBox(s){const f=s.pick,g=s.g??(f.u||100);
   <div class="small" id="pgInfo" style="margin-top:8px">${pgInfo(f,g)}</div><div id="offDet">${offDetails(f,g)}</div><button class="btn-p full" style="margin-top:10px" data-a="pickAdd">Ajouter</button>${s.pickOff?(isSuppProduct(s.pickOff)?`<button class="btn-s full row" style="margin-top:8px;justify-content:center;gap:6px" data-a="suppFromPick">${ic('pill',16)} C’est un complément : l’ajouter à mes compléments</button>`:`<button class="btn-g full xs" style="margin-top:6px" data-a="suppFromPick">C’est un complément ? L’ajouter à mes compléments</button>`):''}</div>`}
 /* pick */
 const pgInfo=(f,g)=>`<b>${r0(f.kcal*g/100)} kcal</b> <span class="muted">· P ${r1(f.p*g/100)} · G ${r1(f.c*g/100)} · L ${r1(f.f*g/100)}${f.mi&&f.mi[0]?' · Fibres '+r1(f.mi[0]*g/100):''}</span>`;
+function adaptive(){const N=21,days=[];for(let i=1;i<=N;i++){const k=addDays(today(),-i);const kc=dayMeals(k).reduce((a,m)=>a+(+m.kcal||0),0);if(kc>=T0().kcal*.5)days.push(kc)}
+  const W=S.weights.filter(w=>daysBetween(w.date,today())<=N&&daysBetween(w.date,today())>=0);if(days.length<10||W.length<4)return{ok:false,days:days.length,weighs:W.length};
+  const xs=W.map(w=>-daysBetween(w.date,today())),ys=W.map(w=>+w.kg);const span=Math.max(...xs)-Math.min(...xs);if(span<10)return{ok:false,days:days.length,weighs:W.length,span};
+  const mx=xs.reduce((a,b)=>a+b,0)/xs.length,my=ys.reduce((a,b)=>a+b,0)/ys.length;let nu=0,de=0;xs.forEach((x,i)=>{nu+=(x-mx)*(ys[i]-my);de+=(x-mx)**2});const slope=de?nu/de:0;
+  const intake=days.reduce((a,b)=>a+b,0)/days.length;const tdee=Math.round((intake-slope*7700)/10)*10;const c=S.profile.calc||{};const mode=c.mode||S.profile.goal||'cut';const rate=(mode==='cut'?-1:mode==='bulk'?1:0)*(+c.rate||(mode==='cut'?.5:mode==='bulk'?.25:0));
+  const target=Math.round((tdee+rate*7700/7)/10)*10;return{ok:true,tdee,intake:Math.round(intake),wk:Math.round(slope*7*100)/100,target,rate,mode,days:days.length,weighs:W.length}}
+function adaptCard(){if(!S.profile)return'';const a=adaptive();const cur=T0().kcal;
+  if(!a.ok){const need=[];if(a.days<10)need.push((10-a.days)+' jour'+(10-a.days>1?'s':'')+' de repas notés');if(a.weighs<4)need.push((4-a.weighs)+' pesée'+(4-a.weighs>1?'s':''));if(!need.length)need.push('des pesées sur au moins 10 jours');
+    return`<div class="xs muted" style="margin-top:8px;text-align:center">Objectifs auto : encore ${need.join(' et ')} pour mesurer ta vraie dépense.</div>`}
+  const diff=a.target-cur;if(Math.abs(diff)<75)return`<div class="xs muted" style="margin-top:8px;text-align:center">Objectifs auto : ta dépense réelle (${fmtNum(a.tdee)} kcal) confirme ton objectif.</div>`;
+  return`<div class="win" style="background:rgba(61,123,255,.12);border-color:rgba(61,123,255,.35);margin:10px 0 0;padding:12px"><b class="small">Ajustement conseillé : ${fmtNum(a.target)} kcal (${diff>0?'+':''}${fmtNum(diff)})</b>
+   <div class="xs muted" style="margin:4px 0 8px">Sur ${a.days} jours, tu as mangé ${fmtNum(a.intake)} kcal en moyenne et ton poids a ${a.wk<0?'baissé':'monté'} de ${String(Math.abs(a.wk)).replace('.',',')} kg/semaine. Ta vraie dépense est donc d’environ ${fmtNum(a.tdee)} kcal. Pour ${a.rate?String(Math.abs(a.rate)).replace('.',',')+' kg/semaine':'maintenir'}, vise ${fmtNum(a.target)} kcal.</div>
+   <button class="btn-p full" data-a="adaptApply">Appliquer (protéines et lipides inchangés)</button></div>`}
 function calcPlan(c){const W=+c.w||bw(),p={...S.profile,weight:W};const bmr=10*W+6.25*(+p.height||168)-5*(+p.age||22)+(p.sex==='f'?-161:5);
   let act7=null;{let n=0,sum=0;for(let i=1;i<=7;i++){const d=(S.daily||{})[addDays(today(),-i)];if(d&&d.active!=null){n++;sum+=+d.active}}if(n>=3)act7=sum/n}
   const tdee=c.act==='reel'&&act7!=null?bmr*1.1+act7:bmr*(+c.act||1.55);const rate=(c.mode==='cut'?-1:c.mode==='bulk'?1:0)*(+c.rate||0);
@@ -1229,6 +1276,20 @@ const A={
  dayNav(el){const k=addDays(UI.day,+el.dataset.v);if(k>today())return;UI.day=k;render()},
  openAdd(){if(UI.tab!=='food')UI.day=today();UI.sheet={type:'add',tab:'search'};renderSheet();setTimeout(()=>$('#fq')?.focus(),50)},
  openPhoto(){if(UI.tab!=='food')UI.day=today();if(S.settings.apiKey){UI.sheet={type:'add',tab:'scan'};renderSheet();A.pickPhoto();return}UI.sheet={type:'add',tab:'claude'};renderSheet()},
+ async ghOn(){const t=($('#ghTok').value||'').trim();if(!/^(ghp_|github_pat_)/.test(t)){toast('La clé doit commencer par ghp_');return}GH.set('tok',t);toast('Connexion à GitHub…');
+  try{await ghApi('/user');const id=await ghFind();if(id){GH.set('id',id);if(confirm('Une sauvegarde Ascend existe déjà sur ce compte. La restaurer sur ce téléphone ? (Annuler = garder les données de ce téléphone)')){const d=await ghPull();localStorage.setItem('ascend.bak.avant-restauration',JSON.stringify(S));localStorage.setItem(KEY,JSON.stringify(d));location.reload();return}}
+   await ghPush(true);render();toast(GH.err?'Erreur : '+GH.err:'Sauvegarde en ligne activée')}catch(e){GH.set('tok','');toast('Erreur : '+(e.message||'connexion'));render()}},
+ async ghNow(){await ghPush(true);render();toast(GH.err?'Erreur : '+GH.err:'Sauvegardé en ligne')},
+ async ghRestore(){if(!confirm('Remplacer les données de ce téléphone par la sauvegarde en ligne ? Une copie de l’état actuel est gardée.'))return;try{const d=await ghPull();localStorage.setItem('ascend.bak.avant-restauration',JSON.stringify(S));localStorage.setItem(KEY,JSON.stringify(d));location.reload()}catch(e){toast('Erreur : '+e.message)}},
+ ghOff(){if(!confirm('Arrêter la sauvegarde en ligne sur ce téléphone ? (la copie en ligne reste sur GitHub)'))return;GH.set('tok','');GH.set('id','');render()},
+ goBackup(){UI.sheet=null;UI.tab='prof';render();setTimeout(()=>{const e=document.getElementById('ghTok');if(e)e.scrollIntoView({block:'center'})},100)},
+ adaptApply(){const a=adaptive();if(!a.ok)return;mutate(()=>{const t=S.profile.targets||T0();const d=a.target-t.kcal;S.profile.targets={...t,kcal:a.target,carbs:Math.max(50,Math.round(t.carbs+d/4))};S.profile.adaptAt=today()});toast('Nouvel objectif : '+fmtNum(a.target)+' kcal')},
+ redoTog(el){const s=UI.sheet;s.on=s.on||{};s.on[el.dataset.v]=!s.on[el.dataset.v];renderSheet()},
+ redoAdd(){const s=UI.sheet;const y=addDays(UI.day,-1);const L=dayMeals(y).filter(m=>s.on&&s.on[m.id]);if(!L.length){toast('Coche au moins un élément');return}mutate(()=>{for(const m of L){const {id,...rest}=m;addMeal({...rest,mi:mealMi(m).mi})}});UI.sheet=null;renderSheet();toast(L.length+' ajouté'+(L.length>1?'s':''))},
+ clOpen(){window.open('https://claude.ai/projects','_blank')},
+ clSetup(){UI.sheet={type:'clSetup'};renderSheet()},
+ clCopyRules(){const t=CLAUDE_RULES;const ok=()=>toast('Instructions copiées');try{navigator.clipboard.writeText(t).then(ok,()=>{const x=document.createElement('textarea');x.value=t;document.body.appendChild(x);x.select();document.execCommand('copy');x.remove();ok()})}catch(e){ok()}},
+ clSetupDone(){S.settings.claudeProject=true;save();UI.sheet={type:'add',tab:'claude'};renderSheet();toast('C’est prêt')},
  clGo(){const url='https://claude.ai/new?q='+encodeURIComponent(CLAUDE_PROMPT);const done=()=>{toast('Demande copiée : ajoute ta photo dans Claude');window.open(url,'_blank')};
   try{navigator.clipboard.writeText(CLAUDE_PROMPT).then(done,()=>{const t=document.createElement('textarea');t.value=CLAUDE_PROMPT;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();done()})}catch(e){done()}},
  async clPaste(){try{const t=await navigator.clipboard.readText();A.clUse(t)}catch(e){UI.sheet.err='Ton téléphone n’a pas laissé lire le presse-papiers : colle la réponse dans le champ juste au-dessus.';renderSheet();const d=document.querySelector('.sheet details');if(d)d.open=true}},
@@ -1571,12 +1632,29 @@ async function readLabel(file){const s=UI.sheet;if(!s||s.type!=='suppEdit')retur
    if(!o.rows.length){s.msg='Je n’ai pas réussi à lire le tableau. Reprends la photo bien à plat, nette, sans reflet, en cadrant seulement le tableau des valeurs nutritionnelles.';s.ocr=null;renderSheet();return}
    s.ocr=o;applyLabel(s.e,o);s.msg=null;renderSheet()}catch(err){OCRP=null;s.msg='Lecture impossible ('+esc(err.message||'erreur')+'). Vérifie ta connexion la première fois.';renderSheet()}}
 /* ---------- Analyse par Claude (sans clé API : via l'app Claude) ---------- */
-const CLAUDE_PROMPT=`Analyse la photo de mon repas pour mon app de nutrition Ascend.
+const APP_URL=location.origin+location.pathname;
+const CLAUDE_RULES=`Tu analyses mes repas pour mon app de nutrition Ascend (je suis un homme de 1m68, sportif, en recomposition).
+Pour chaque photo ou description de repas :
+- Identifie chaque élément, y compris huile, sauce, fromage, pain, boisson.
+- Je mange souvent des plats achetés à l'extérieur (traiteur, restaurant, boulangerie, plats préparés de supermarché, fast-food). Si l'enseigne ou le produit est reconnaissable, base-toi sur ses valeurs réelles connues ou sur l'étiquette visible. Sinon, estime une portion de restaurant réaliste et compte la matière grasse cachée de cuisson. En cas de doute, estime plutôt un peu au-dessus qu'en dessous.
+- Estime le poids de chaque élément en grammes, puis ses valeurs pour la portion entière : kcal, protéines, glucides, lipides, fibres et micronutriments.
+Réponds en 2 lignes de résumé maximum (ce que tu vois, le niveau de confiance), puis :
+1) Un lien à toucher, sur une seule ligne, sans espace, au format :
+${APP_URL}?add=NOM~g~kcal~p~c~f~fib~vc~vd~b12~b9~fe~mg~k~ca~zn~o3~sel|NOM2~...
+(un élément par bloc séparé par |, valeurs séparées par ~, nombres avec un point, NOM sans espace avec des _ à la place, sans accents ni caractères spéciaux)
+2) Le même contenu en bloc de secours : ASCEND[{"n":"nom","g":0,"kcal":0,"p":0,"c":0,"f":0,"fib":0,"vc":0,"vd":0,"b12":0,"b9":0,"fe":0,"mg":0,"k":0,"ca":0,"zn":0,"o3":0,"sel":0}]
+Unités : g en grammes ; p, c, f, fib en g ; vc mg ; vd µg ; b12 µg ; b9 µg ; fe mg ; mg mg ; k mg ; ca mg ; zn mg ; o3 g ; sel g.`;
+const CLAUDE_PROMPT_OLD=`Analyse la photo de mon repas pour mon app de nutrition Ascend.
 Identifie chaque élément visible (y compris sauce, huile, fromage, pain). S'il s'agit d'un plat préparé ou emballé et que l'étiquette est visible, utilise-la. Estime le poids réel de la portion en grammes, puis ses valeurs pour cette portion entière.
 Réponds avec une phrase de résumé, puis ce bloc sur une seule ligne, un objet par élément, nombres sans unité :
 ASCEND[{"n":"nom simple en français","g":0,"kcal":0,"p":0,"c":0,"f":0,"fib":0,"vc":0,"vd":0,"b12":0,"b9":0,"fe":0,"mg":0,"k":0,"ca":0,"zn":0,"o3":0,"sel":0}]
 Unités : g grammes, p/c/f/fib en g, vc mg, vd µg, b12 µg, b9 µg, fe mg, mg mg, k mg, ca mg, zn mg, o3 g, sel g.`;
-function parseAscend(txt){let t=String(txt||'').replace(/[“”„]/g,'"').replace(/[‘’]/g,"'").replace(/```\w*/g,'');
+const CLAUDE_PROMPT=CLAUDE_RULES+`
+
+Voici mon repas :`;
+function parseAddParam(v){const out=[];for(const blk of String(v||'').split(/[|;]/)){const f=blk.split('~');if(f.length<3)continue;const num=x=>{const n=parseFloat(String(x||'').replace(',','.'));return isFinite(n)&&n>=0?n:null};
+  const name=decodeURIComponent(f[0]).replace(/_/g,' ').trim()||'Aliment';const g=num(f[1])||0;out.push({name:name.charAt(0).toUpperCase()+name.slice(1),g,g0:g||100,kcal:num(f[2])||0,p:num(f[3])||0,c:num(f[4])||0,f:num(f[5])||0,mi:MIC.map((m,j)=>num(f[6+j])),on:true})}return out.filter(x=>x.kcal||x.g)}
+function parseAscend(txt){const lk=String(txt||'').match(/[?&]add=([^\s)\]>"']+)/);if(lk){const r=parseAddParam(lk[1]);if(r.length)return r}let t=String(txt||'').replace(/[“”„]/g,'"').replace(/[‘’]/g,"'").replace(/```\w*/g,'');
   let i=t.search(/ASCEND\s*\[/i);i=i>=0?t.indexOf('[',i):t.indexOf('[');if(i<0)return null;let d=0,j=i;for(;j<t.length;j++){if(t[j]==='[')d++;else if(t[j]===']'&&--d===0)break}
   let js=t.slice(i,j+1).replace(/,\s*([\]}])/g,'$1');let arr;try{arr=JSON.parse(js)}catch(e){try{arr=JSON.parse(js.replace(/(\d),(\d)/g,'$1.$2').replace(/'/g,'"'))}catch(e2){return null}}
   if(!Array.isArray(arr))return null;const num=v=>{const x=parseFloat(String(v).replace(',','.'));return isFinite(x)&&x>=0?x:null};
@@ -1722,7 +1800,7 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter')return;const id=e.tar
 $('#jsonIn').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text());if(!o.v)throw 0;if(!confirm('Remplacer les données actuelles ?'))return;
   const key=S.settings.apiKey;localStorage.setItem(KEY,JSON.stringify(o));S=load();S.settings.apiKey=key;save();render();toast('Sauvegarde restaurée')}catch(_){toast('Fichier invalide')}});
 setInterval(()=>{const el=$('#elap');if(el&&S.active)el.textContent=Math.floor((Date.now()-S.active.start)/60000)+' min'},30000);
-(function(){try{const q=new URLSearchParams(location.search);if(q.has('maj')){q.delete('maj');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:'')+location.hash);setTimeout(()=>toast('Ascend est à jour (v'+APPV+')'),500)}if(![...q.keys()].length)return;
+(function(){try{const q=new URLSearchParams(location.search);if(q.has('add')){const items=parseAddParam(q.get('add'));q.delete('add');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:'')+location.hash);if(items.length)window.__addItems=items;else setTimeout(()=>toast('Lien de Claude illisible : colle sa réponse dans Photo'),500)}if(q.has('maj')){q.delete('maj');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:'')+location.hash);setTimeout(()=>toast('Ascend est à jour (v'+APPV+')'),500)}if(![...q.keys()].length)return;
   const num=v=>{if(v==null)return null;const m=String(v).replace(/[   ]/g,'').match(/\d+(?:[.,]\d+)?/);return m?parseFloat(m[0].replace(',','.')):null};
   const k=/^\d{4}-\d\d-\d\d$/.test(q.get('date')||'')?q.get('date'):today();S.daily=S.daily||{};const d=S.daily[k]=S.daily[k]||{};const got=[];
   const st=num(q.get('pas')??q.get('steps'));if(st!=null){d.steps=Math.round(st);got.push(fmtNum(st)+' pas')}
@@ -1735,6 +1813,7 @@ window.ascendHealth=function(d){try{if(!d||!/^\d{4}-\d\d-\d\d$/.test(d.date||'')
   if(d.steps!=null)x.steps=Math.round(+d.steps);if(d.active!=null)x.active=+d.active;if(d.basal!=null)x.basal=+d.basal;if(+d.sleep>0&&!x.sleepManual)x.sleep=Math.round(+d.sleep*100)/100;x.auto=1;
   const t=new Date();S.healthAt=fdate(today())+' '+String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0');S.native=1;save();render();if(UI.sheet)renderSheet()}catch(e){}};
 render();
+if(window.__addItems&&S.profile){UI.tab='food';UI.day=today();render();UI.sheet={type:'add',tab:'claude',items:window.__addItems,sum:'Repas reçu de Claude : vérifie les grammes puis ajoute.'};renderSheet();window.__addItems=null}
 async function checkUpdate(){try{const r=await fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'});if(!r.ok)return;const t=await r.text();const m=t.match(/const APPV=(\d+);/);if(!m||+m[1]<=APPV)return;
   if($('#updBar'))return;const d=document.createElement('div');d.id='updBar';d.style.cssText='position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));z-index:90;background:var(--blue);color:#fff;border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 10px 30px rgba(0,0,0,.4);font-weight:600';
   d.innerHTML='<span style="flex:1">Nouvelle version v'+m[1]+' disponible</span><button style="background:#fff;color:#0a1020;border:0;border-radius:10px;padding:8px 12px;font-weight:700" id="updGo">Mettre à jour</button>';document.body.appendChild(d);
