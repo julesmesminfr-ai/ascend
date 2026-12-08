@@ -57,7 +57,7 @@ label{font-size:13px;color:var(--dim);display:block;margin:0 0 6px}
 .pill{display:inline-block;font-size:12px;font-weight:600;padding:4px 10px;border-radius:99px;background:rgba(61,123,255,.14);color:var(--blue2);white-space:nowrap}
 .hint{font-size:13px;color:var(--dim);line-height:1.45}
 nav{position:fixed;left:12px;right:12px;bottom:calc(10px + var(--safe-b));z-index:20;background:rgba(20,26,40,.8);border:1px solid var(--line);border-radius:26px;backdrop-filter:blur(20px) saturate(160%);-webkit-backdrop-filter:blur(20px) saturate(160%);padding:6px;max-width:536px;margin:0 auto}
-nav .in{display:grid;grid-template-columns:repeat(6,1fr)}
+nav .in{display:grid;grid-template-columns:repeat(5,1fr)}
 nav button{background:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;color:var(--dim);padding:7px 0;border-radius:20px}
 nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
 nav button.on{color:#fff;background:rgba(61,123,255,.18)}
@@ -190,7 +190,7 @@ details summary::-webkit-details-marker{display:none}
 <script>
 "use strict";
 /* Ascend v4 — données dans localStorage (clé ascend.v1) */
-const KEY='ascend.v1';const APPV=30;
+const KEY='ascend.v1';const APPV=31;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
@@ -215,12 +215,7 @@ const CIQUAL=[["Abat, cuit (aliment moyen)",162,25.1,1.4,6.2,0.1,10.3,0.77,21.4,
 
 /* ---------- Séances types ---------- */
 const mk=(id,name,ic,ex)=>({id,name,ic,ex:ex.map(([n,s,r])=>({name:n,sets:s,range:r}))});
-const DEFAULT_TPL=[
- mk('pb','Pecs / Bras','biceps-flexed',[['Développé incliné haltères',3,'8–10'],['Dips',3,'8–12'],['Pec fly',3,'12'],['Triceps poulie',3,'12'],['Curl incliné',3,'10'],['Curl marteau',2,'10']]),
- mk('de','Dos / Épaules','dumbbell',[['Tractions',3,'6–10'],['Tirage vertical large',3,'10'],['Tirage serré horizontal',3,'10'],['Développé militaire',3,'8'],['Élévations latérales',4,'12–15'],["Arrière d'épaule",3,'15'],['Shrugs haltères',2,'12']]),
- mk('jb','Jambes','footprints',[['Hack squat',3,'6–10'],['Soulevé de terre roumain',3,'8'],['Leg extension',2,'12'],['Leg curl',3,'10'],['Mollets debout',4,'12'],['Abdos curl',3,'12']]),
- mk('hb','Haut du corps','zap',[['Tractions',3,'6–8'],['Développé incliné haltères',3,'6–10'],['Tirage serré horizontal',3,'10'],['Élévations latérales',3,'15'],['Curl incliné',2,'10'],['Triceps poulie',2,'12'],['Cou — flexion',2,'15–20']])
-];
+const DEFAULT_TPL=[mk('ua','Upper A','dumbbell',[]),mk('la','Lower A','footprints',[]),mk('ub','Upper B','zap',[]),mk('lb','Lower B','footprints',[])];
 const LIB={"pecs": ["Développé couché", "Développé couché prise large", "Développé couché marqué", "Développé couché Smith", "Développé couché haltères", "Développé couché haltère unilatéral", "Floor press haltères", "Floor press barre", "Développé couché barre EZ", "Spoto press", "Développé incliné barre", "Développé incliné marqué", "Développé incliné haltères", "Développé incliné Smith", "Développé incliné barre EZ", "Développé décliné", "Développé décliné barre", "Développé décliné Smith", "Chest press", "Chest press à la poulie", "Pec fly", "Écarté machine", "Écarté poulie vis-à-vis", "Écarté couché haltères", "Écarté incliné haltères", "Écarté décliné haltères", "Pull-over haltère", "Svend press", "Dips", "Dips lestés", "Dips barre droite", "Pompes", "Pompes prise large", "Pompes prise serrée", "Pompes diamant", "Pompes inclinées", "Pompes déclinées", "Pompes en déficit", "Pompes archer", "Pompes claquées", "Supine press"], "dos": ["Tractions", "Tractions lestées", "Tractions prise large", "Tractions prise serrée", "Tractions prise neutre", "Tractions supination", "Tractions assistées", "Tractions négatives", "Tractions marquées", "Tractions archer", "Tractions scapulaires", "Muscle up", "Suspension à la barre", "Tirage vertical large", "Tirage vertical serré", "Tirage vertical prise triangle", "Tirage vertical supination", "Tirage nuque", "Tirage vertical unilatéral", "Pull-over poulie bras tendus", "Tirage serré horizontal", "Tirage horizontal prise large", "Tirage horizontal unilatéral assis", "Tirage poulie à genoux", "Rowing poulie penché", "Rowing machine appui pectoral", "Rowing haltères appui pectoral", "Rowing haltère unilatéral appui pectoral", "Rowing Smith appui pectoral", "Rowing haltère unilatéral", "Rowing haltères penché", "Rowing barre", "Rowing Pendlay", "Rowing barre supination", "Rowing barre EZ", "Rowing Smith", "Rowing T-bar", "Rowing inversé", "Tirage allongé sur banc", "Tirage allongé haltères", "Pull-over barre", "Shrugs barre", "Shrugs haltères", "Shrugs Smith", "Shrugs machine", "Shrugs barre derrière le dos", "Shrugs haltères appui pectoral", "Soulevé de terre", "Soulevé de terre sumo", "Soulevé de terre trap bar", "Soulevé de terre en déficit", "Soulevé de terre marqué", "Rack pull", "Soulevé de terre haltères", "Lombaires (banc)", "Lombaires machine", "Superman"], "épaules": ["Développé militaire barre", "Développé militaire assis barre", "Développé militaire", "Développé épaules assis haltères", "Développé épaules haltère unilatéral", "Développé Arnold", "Shoulder press machine", "Shoulder press machine unilatéral", "Développé épaules Smith", "Développé épaules Smith assis", "Développé nuque", "Push press", "Push press haltères", "Pompes piquées", "Pompes en équilibre", "Élévations latérales", "Élévations latérales assis", "Élévations latérales poulie", "Élévation latérale allongé", "Élévations latérales machine", "Élévation latérale machine unilatérale", "Élévation frontale", "Élévation frontale poulie", "Élévation frontale barre", "Élévation frontale barre EZ", "Arrière d'épaule", "Oiseau haltères", "Reverse fly machine", "Reverse fly poulie", "Rowing arrière d'épaule barre", "Face pull", "Face pull haltères", "Tirage menton barre", "Tirage menton haltères", "Tirage menton poulie", "Tirage menton barre EZ", "Tirage menton Smith", "Rotation externe poulie"], "biceps": ["Curl haltères", "Curl assis alterné", "Curl incliné", "Curl marteau", "Curl marteau unilatéral", "Curl marteau croisé", "Curl marteau incliné", "Curl marteau corde", "Curl barre", "Curl barre prise serrée", "Curl barre EZ", "Curl barre EZ prise serrée", "Curl strict", "Curl triche", "Drag curl", "Curl poulie", "Curl pupitre", "Curl pupitre barre", "Curl pupitre haltère", "Curl pupitre unilatéral", "Curl pupitre machine", "Curl marteau pupitre", "Curl machine", "Curl concentré", "Spider curl", "Spider curl barre EZ", "Curl Zottman", "Curl inversé", "Curl inversé haltères", "Curl inversé barre EZ"], "triceps": ["Triceps poulie", "Triceps poulie barre V", "Triceps poulie unilatéral", "Extension nuque poulie", "Extension nuque haltère", "Extension nuque unilatérale", "Extension triceps assis", "Extension nuque barre", "Extension nuque barre EZ", "Barre front", "Barre front EZ", "Barre front haltères", "Extension triceps allongé", "Extension triceps haltère", "Kickback triceps", "Kickback triceps poulie", "Extension triceps machine", "Développé couché prise serrée", "Développé haltères prise serrée", "Dips banc", "Dips machine", "Dips assistés"], "avant-bras": ["Curl poignets barre", "Curl poignets haltère", "Curl poignets inversé", "Curl poignets poulie", "Wrist roller"], "jambes": ["Squat barre", "Squat avant", "Squat marqué", "Box squat", "Squat Smith", "Squat avant Smith", "Hack squat", "Goblet squat", "Squat haltères", "Squat avant haltères", "Squat sumo haltère", "Squat sumo", "Squat talons surélevés", "Squat Zercher", "Sissy squat", "Pistol squat", "Squat poids du corps", "Presse à cuisses", "Presse pieds serrés", "Presse pieds écartés", "Presse pieds hauts", "Presse unilatérale", "Presse horizontale", "Leg extension", "Leg extension unilatéral", "Leg curl", "Leg curl assis", "Leg curl allongé unilatéral", "Fentes bulgares", "Fentes bulgares barre", "Fentes bulgares Smith", "Split squat", "Split squat haltères", "Split squat Smith", "Fentes avant", "Fentes haltères", "Fentes barre", "Fentes marchées", "Fentes arrière", "Fentes arrière barre", "Fentes arrière Smith", "Fentes latérales", "Squat cosaque", "Step-up", "Soulevé de terre roumain", "Soulevé de terre roumain haltères", "Soulevé de terre roumain Smith", "Soulevé de terre roumain barre EZ", "Soulevé de terre roumain unilatéral", "Soulevé de terre jambes tendues", "Good morning", "Good morning Smith", "Pull-through poulie", "Nordic inversé", "Hip thrust", "Hip thrust haltère", "Hip thrust Smith", "Hip thrust machine", "Hip thrust unilatéral", "Pont fessier", "Pont fessier barre", "Pont fessier unilatéral", "Kickback fessier poulie", "Kickback fessier", "Adducteurs", "Abducteurs", "Abduction debout", "Chaise"], "mollets": ["Mollets debout", "Mollets machine", "Mollets assis", "Mollets Smith", "Mollets haltères", "Mollets barre", "Mollets unilatéral", "Mollets donkey", "Mollets au hack squat", "Mollets poids du corps"], "abdos": ["Abdos curl", "Crunch poulie", "Crunch", "Crunch décliné", "Crunch lesté", "Crunch vélo", "Crunch inversé", "Sit-up", "V-up", "Relevés de jambes suspendu", "Relevés de genoux suspendu", "Relevés de jambes chaise romaine", "Relevés de genoux chaise romaine", "Relevés de jambes allongé", "Toes to bar", "L-sit suspendu", "Roulette abdos", "Rollout barre", "Dragon flag", "Gainage", "Gainage latéral", "Hollow hold", "Dead bug", "Bird dog", "Russian twist", "Pallof press", "Flexion latérale haltère", "Battements de jambes"], "cou": ["Cou — flexion", "Cou — extension", "Cou — latéral"]};
 
 /* ---------- Machines de salle (Matrix / Technogym, type Basic-Fit) : [nom, groupe, illustration de base] ---------- */
@@ -477,7 +472,7 @@ function heat(s){const st=[[0,[47,214,154]],[45,[255,210,77]],[70,[255,138,61]],
   for(let i=1;i<st.length;i++)if(s<=st[i][0]){const t=(s-st[i-1][0])/(st[i][0]-st[i-1][0]);const a=st[i-1][1],b=st[i][1];return`rgb(${a.map((x,j)=>Math.round(x+(b[j]-x)*t)).join(',')})`}return'rgb(255,77,94)'}
 
 /* ---------- État ---------- */
-function blank(){return{v:8,profile:null,meals:{},workouts:[],program:JSON.parse(JSON.stringify(DEFAULT_TPL)),weights:[],restDays:{},active:null,
+function blank(){return{v:9,profile:null,meals:{},workouts:[],program:JSON.parse(JSON.stringify(DEFAULT_TPL)),weights:[],restDays:{},active:null,
  habits:JSON.parse(JSON.stringify(DEFAULT_HABITS)),habitLog:{},pillars:[],bank:[],seen:{},settings:{rest:120,model:'claude-sonnet-5-5',apiKey:''}}}
 function load(){try{const raw=localStorage.getItem(KEY);const s=JSON.parse(raw);if(s&&s.v){const b=blank();if(s.v<b.v){try{localStorage.setItem('ascend.bak.avant-mise-a-jour',raw)}catch(e){}}for(const k in b)if(s[k]==null)s[k]=b[k];
   if((s.v||1)<4){const ids=(s.program||[]).map(p=>p.id).join();if(!s.program.length||/^(hA,bA,hB,bB)$/.test(ids))s.program=JSON.parse(JSON.stringify(DEFAULT_TPL));
@@ -486,6 +481,7 @@ function load(){try{const raw=localStorage.getItem(KEY);const s=JSON.parse(raw);
   if(s.v<6){s.habits=(s.habits||[]).filter(h=>h.id!=='sleep');s.habits.forEach(h=>{if(!h.ic||h.ic==='star')h.ic=habIcon(h.name)});s.v=6}
   if(s.v<7){s.habits=(s.habits||[]).filter(h=>h.id!=='walk');if(s.trackGoal)delete s.trackGoal.read;s.v=7}
   if(s.v<8)s.v=8;
+  if(s.v<9){s.oldProgram=s.program;s.program=JSON.parse(JSON.stringify(DEFAULT_TPL));s.v=9}
   return s}}catch(e){}return blank()}
 initMachines();
 let S=load();
@@ -664,9 +660,13 @@ function home(){const k=today(),g=gauge(k),st=streak();
   const R=52,C=2*Math.PI*R;const msg=g.pct>=100?'Journée parfaite.':g.pct>=70?'Très bien, encore un effort.':g.pct>=40?'À mi-chemin.':'Ta journée commence.';
   return`
  <div class="gcard"><div class="row" style="gap:16px">
-  <svg width="124" height="124" viewBox="0 0 124 124" style="flex:none"><circle cx="62" cy="62" r="${R}" stroke="rgba(255,255,255,.18)" stroke-width="11" fill="none"/>
-   <circle cx="62" cy="62" r="${R}" stroke="${prog(g.pct/100)}" stroke-width="11" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-g.pct/100)}" transform="rotate(-90 62 62)" style="filter:drop-shadow(0 0 6px ${prog(g.pct/100)}88)"/>
-   <text x="62" y="62" text-anchor="middle" fill="#fff" font-size="30" font-weight="800" font-family="Inter">${g.pct}%</text><text x="62" y="82" text-anchor="middle" fill="rgba(255,255,255,.75)" font-size="11" font-family="Inter">jauge du jour</text></svg>
+  ${(()=>{const P=Math.max(0,Math.min(100,g.pct)),col=prog(P/100),full=P>=100,R2=54,C2=2*Math.PI*R2;return`<div style="position:relative;width:132px;height:132px;flex:none">
+   <svg width="132" height="132" viewBox="0 0 132 132" style="overflow:visible;position:absolute;inset:0"><defs><linearGradient id="gGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${col}"/><stop offset="1" stop-color="${full?'#7cf0c5':col}" stop-opacity="${full?1:.75}"/></linearGradient></defs>
+    <circle cx="66" cy="66" r="${R2}" stroke="rgba(255,255,255,.14)" stroke-width="10" fill="none"/>
+    ${P>0?`<circle cx="66" cy="66" r="${R2}" stroke="url(#gGrad)" stroke-width="10" fill="none" ${full?'':`stroke-linecap="round" stroke-dasharray="${C2}" stroke-dashoffset="${C2*(1-P/100)}"`} transform="rotate(-90 66 66)" style="filter:drop-shadow(0 0 8px ${col}99)"/>`:''}</svg>
+   <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center">
+    <div style="font-weight:800;letter-spacing:-.04em;line-height:1;font-size:${P>=100?30:34}px">${P}<span style="font-size:16px;font-weight:700;opacity:.8;margin-left:1px">%</span></div>
+    <div style="font-size:11px;opacity:.7;margin-top:5px">jauge du jour</div></div></div>`})()}
   <div><div style="font-weight:700;font-size:19px">${msg}</div><div style="opacity:.8;font-size:13px;margin-top:4px">${st} jour${st>1?'s':''} d'affilée à 70 % ou plus</div></div></div>
   <div style="margin-top:12px">${g.parts.map(p=>`<div class="gpart" ${p.track?`data-a="trackOpen" data-v="${p.track}"`:`data-a="tab" data-v="${p.tab}"`}><span style="width:22px;display:grid;opacity:.9">${ic(p.ic,18)}</span><span style="width:96px;font-weight:600">${p.name}</span><div class="b"><i style="width:${Math.max(p.v*100,p.v>0?4:0)}%;background:${prog(p.v)}"></i></div><span style="width:80px;text-align:right;font-size:12.5px;opacity:.9;white-space:nowrap">${p.txt}</span></div>`).join('')}</div>
  </div>
@@ -734,16 +734,18 @@ function lastByGroup(){const m={};for(const w of S.workouts){if(w.type==='cardio
 function tplRest(p,lb){const gs=[...new Set(p.ex.map(e=>groupOf(e.name)).filter(g=>!['abdos','cou','autre','mollets'].includes(g)))];if(!gs.length)return 99;
   return Math.min(...gs.map(g=>lb[g]?daysBetween(lb[g],today()):99))}
 function train(){if(S.active)return session();
-  const lb=lastByGroup();const rs=S.program.map(p=>({p,r:tplRest(p,lb)}));const mx=Math.max(...rs.map(x=>x.r),0);
-  const recId=mx>=2?rs.find(x=>x.r===mx)?.p.id:'cardio';const did=workoutsOn(today());
+  const lastOf=p=>{const L=S.workouts.filter(w=>w.tpl===p.id||norm(w.name)===norm(p.name)).map(w=>w.date).sort();return L.length?L[L.length-1]:null};
+  const rs=S.program.map(p=>{const d=lastOf(p);return{p,d,r:d?daysBetween(d,today()):99}});const did=workoutsOn(today());
+  let recId=null;{const done=rs.filter(x=>x.d).sort((a,b)=>b.d.localeCompare(a.d));const li=done.length?S.program.indexOf(done[0].p):-1;const nx=S.program[(li+1)%S.program.length];
+   const tr=d=>workoutsOn(d).some(w=>w.type!=='cardio');const two=tr(addDays(today(),-1))&&tr(addDays(today(),-2));recId=did.length?null:two?'rest':nx?nx.id:null}
   const hist=[...S.workouts].sort((a,b)=>b.date.localeCompare(a.date)||(b.t||0)-(a.t||0));
   return`<div class="win"><div class="win-h"><h2>Aujourd’hui, tu fais quoi ?</h2><button class="btn-g btn-s" data-a="sheet" data-v="tpl">Modifier</button></div>
   ${did.length?`<div class="hint" style="margin-bottom:10px">${ic('check',14,'vertical-align:-2px')} Déjà fait aujourd’hui : ${did.map(w=>esc(w.name)).join(', ')}</div>`:''}
-  <div class="grid2">${rs.map(({p,r})=>`<button class="tile ${p.id===recId?'rec':''}" data-a="startTpl" data-v="${p.id}">${p.id===recId?'<span class="badge">Conseillé</span>':''}<span class="e">${ic(icName(p.ic),24)}</span><b>${esc(p.name)}</b><small>${r>=99?'Jamais fait':r===0?'Travaillé aujourd’hui':'Reposé depuis '+r+' j'}</small></button>`).join('')}
+  <div class="grid2">${rs.map(({p,r})=>`<button class="tile ${p.id===recId?'rec':''}" data-a="startTpl" data-v="${p.id}">${p.id===recId?'<span class="badge">Conseillé</span>':''}<span class="e">${ic(icName(p.ic),24)}</span><b>${esc(p.name)}</b><small>${r>=99?(p.ex.length?p.ex.length+' exos':'Première fois'):r===0?'Faite aujourd’hui':r===1?'Faite hier':'Il y a '+r+' j'}${p.ex.length&&r<99?' · '+p.ex.length+' exos':''}</small></button>`).join('')}
    <button class="tile ${recId==='cardio'?'rec':''}" data-a="sheet" data-v="cardio">${recId==='cardio'?'<span class="badge">Conseillé</span>':''}<span class="e">${ic('activity',24)}</span><b>Cardio</b><small>Course, vélo, rameur…</small></button>
    <button class="tile" data-a="startTpl" data-v=""><span class="e">${ic('pencil',24)}</span><b>Séance libre</b><small>Je choisis mes exos</small></button>
   </div>
-  ${!did.length&&!S.restDays[today()]?`<button class="full" style="margin-top:10px" data-a="restDay">${ic('bed',18,'vertical-align:-4px;margin-right:6px')}Jour de repos (compte dans la jauge)</button>`:S.restDays[today()]?`<button class="btn-g full" style="margin-top:10px" data-a="restDay">Annuler le jour de repos</button>`:''}
+  ${!did.length&&!S.restDays[today()]?`<button class="full" style="margin-top:10px;${recId==='rest'?'border:1px solid var(--blue);background:rgba(61,123,255,.14)':''}" data-a="restDay">${ic('bed',18,'vertical-align:-4px;margin-right:6px')}Jour de repos${recId==='rest'?' · conseillé après 2 jours de muscu':' (compte dans la jauge)'}</button>`:S.restDays[today()]?`<button class="btn-g full" style="margin-top:10px" data-a="restDay">Annuler le jour de repos</button>`:''}
   </div>
   <button class="big-btn full" style="background:var(--card2);margin-top:2px" data-a="sheet" data-v="aifill"><span class="ic" style="background:rgba(61,123,255,.18);color:var(--blue2)">${ic('sparkles',22)}</span><span>Remplir avec mes notes<small>Colle ou dicte ta séance, l’IA s’occupe du reste</small></span></button>
   <div class="win"><div class="win-h"><h2>Historique</h2><span class="small muted">${S.workouts.length} séances</span></div>
@@ -1341,9 +1343,9 @@ const A={
  tgtAuto(){UI.sheet.t=computeTargets(S.profile);renderSheet()},
  tgtSave(){mutate(()=>{const t=UI.sheet.t;S.profile.targets={kcal:t.kcal,prot:t.prot,carbs:t.carbs,fat:t.fat}});UI.sheet=null;renderSheet();toast('Objectifs enregistrés')},
  // Training
- startTpl(el){const p=S.program.find(x=>x.id===el.dataset.v);
-  S.active={id:uid(),name:p?p.name:'Séance libre',start:Date.now(),date:today(),ex:p?p.ex.map(e=>{const lp=lastPerf(e.name);return{name:e.name,range:e.range,sets0:e.sets,sets:Array.from({length:+e.sets||3},(_,j)=>newSet(lp,j))}}):[]};
-  save();UI.tab='train';render();scrollTo(0,0);if(!p){UI.sheet={type:'swap',i:'new',g:'pecs'};renderSheet()}},
+ startTpl(el){const p=S.program.find(x=>x.id===el.dataset.v);let src=p?p.ex:[];if(p&&!src.length){const lw=[...S.workouts].filter(w=>w.tpl===p.id||w.name===p.name).sort((a,b)=>b.date.localeCompare(a.date)||(b.t||0)-(a.t||0))[0];if(lw)src=lw.ex.map(e=>({name:e.name,sets:e.sets.length,range:''}))}
+  S.active={id:uid(),tpl:p?p.id:null,name:p?p.name:'Séance libre',start:Date.now(),date:today(),ex:p&&src.length?src.map(e=>{const lp=lastPerf(e.name);return{name:e.name,range:e.range,sets0:e.sets,sets:Array.from({length:+e.sets||3},(_,j)=>newSet(lp,j))}}):[]};
+  save();UI.tab='train';render();scrollTo(0,0);if(!S.active.ex.length){UI.sheet={type:'swap',i:'new',g:p&&/lower/i.test(p.name)?'jambes':'pecs'};renderSheet()}},
  swapEx(el){const i=el.dataset.v;const g=i==='new'?(S.active.ex.length?groupOf(S.active.ex[S.active.ex.length-1].name):'pecs'):groupOf(S.active.ex[+i].name);UI.sheet={type:'swap',i,g:LIB[g]?g:'pecs'};renderSheet()},
  swG(el){UI.sheet.g=el.dataset.v;renderSheet()},
  blSave(){UI.sheet=null;save();renderSheet();render();toast('Perfs enregistrées')},
@@ -1402,7 +1404,8 @@ const A={
  cancelSession(){if(!confirm('Abandonner la séance ? Rien ne sera enregistré.'))return;S.active=null;UI.rest=null;save();render()},
  finishSession(){const a=S.active;const ex=a.ex.map(e=>({name:e.name,sets:e.sets.filter(s=>s.done&&+s.reps).map(s=>({reps:+s.reps,kg:s.kg===''||s.kg==null?null:+s.kg}))})).filter(e=>e.sets.length);
   if(!ex.length){if(confirm('Aucune série validée. Abandonner la séance ?')){S.active=null;UI.rest=null;save();render()}return}
-  const w={id:a.id,date:a.date,t:a.start,name:a.name,ex,min:Math.round((Date.now()-a.start)/60000)};
+  const w={id:a.id,date:a.date,t:a.start,name:a.name,tpl:a.tpl||null,ex,min:Math.round((Date.now()-a.start)/60000)};
+  if(a.tpl){const p=S.program.find(x=>x.id===a.tpl);if(p)p.ex=a.ex.filter(e=>e.sets.some(z=>z.done&&+z.reps)).map(e=>({name:e.name,sets:Math.max(e.sets.filter(z=>z.done&&+z.reps).length,+e.sets0||0),range:e.range||''}))}
   mutate(()=>{S.workouts.push(w);S.active=null;UI.rest=null});const pr=prsOf(w.id);
   pop('trophy','Séance terminée',[`${ex.reduce((x,e)=>x+e.sets.length,0)} séries · ${w.min} min`,pr.length?`Nouveau record : <b>${pr.map(esc).join(', ')}</b>`:'Vise +1 rep la prochaine fois.'])},
  cKind(el){UI.sheet.kind=el.dataset.v;renderSheet()},
